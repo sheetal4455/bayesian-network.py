@@ -1,0 +1,92 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import networkx as nx
+
+from sklearn.model_selection import train_test_split
+from pgmpy.models import DiscreteBayesianNetwork
+from pgmpy.estimators import MaximumLikelihoodEstimator
+from pgmpy.inference import VariableElimination
+
+
+st.title("Heart Disease Diagnosis using Bayesian Network")
+
+st.write("This application predicts the probability of heart disease using medical attributes.")
+
+# Load Dataset
+data = pd.read_csv("heart.csv")
+
+st.subheader("Dataset Preview")
+st.write(data.head())
+
+# Convert continuous values into categories
+data['age'] = pd.cut(data['age'], bins=3, labels=[0,1,2])
+data['chol'] = pd.cut(data['chol'], bins=3, labels=[0,1,2])
+data['trestbps'] = pd.cut(data['trestbps'], bins=3, labels=[0,1,2])
+
+# Split dataset
+train, test = train_test_split(data, test_size=0.2, random_state=42)
+
+# Create Bayesian Network Structure
+model = DiscreteBayesianNetwork([
+    ('age','target'),
+    ('chol','target'),
+    ('trestbps','target'),
+    ('cp','target')
+])
+
+# Train Model
+model.fit(train, estimator=MaximumLikelihoodEstimator)
+
+# Inference
+infer = VariableElimination(model)
+
+
+# ---------------- UI INPUT ----------------
+
+st.subheader("Enter Patient Details")
+
+age = st.selectbox("Age Group", [0,1,2])
+chol = st.selectbox("Cholesterol Level", [0,1,2])
+bp = st.selectbox("Blood Pressure Level", [0,1,2])
+cp = st.selectbox("Chest Pain Type", [0,1,2,3])
+
+
+# Prediction
+if st.button("Predict Heart Disease"):
+
+    result = infer.query(
+        variables=['target'],
+        evidence={
+            'age': age,
+            'chol': chol,
+            'trestbps': bp,
+            'cp': cp
+        }
+    )
+
+    st.subheader("Prediction Probability")
+    st.write(result)
+
+    if result.values[1] > 0.5:
+        st.error("High Risk of Heart Disease")
+    else:
+        st.success("Low Risk of Heart Disease")
+
+
+# ---------------- Bayesian Network Graph ----------------
+
+st.subheader("Bayesian Network Structure")
+
+G = nx.DiGraph()
+G.add_edges_from([
+    ('age','target'),
+    ('chol','target'),
+    ('trestbps','target'),
+    ('cp','target')
+])
+
+plt.figure(figsize=(6,4))
+nx.draw(G, with_labels=True, node_size=3000, node_color='lightblue', font_size=10)
+st.pyplot(plt)
